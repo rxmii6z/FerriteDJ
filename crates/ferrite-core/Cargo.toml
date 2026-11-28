@@ -1,0 +1,15 @@
+[package]
+name = "ferrite-core"
+description = "Audio engine for FerriteDJ: decoding, decks, mixer and output."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+cpal = "0.18.2"
+crossbeam-channel = "0.5.17"
+log = "0.4.35"
+symphonia = { version = "0.6.1", features = ["all"] }
+thiserror = "2.0.21"
