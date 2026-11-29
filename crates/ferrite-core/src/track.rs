@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use crate::analysis::{self, BeatGrid, WavePoint};
+use crate::key::MusicalKey;
 
 /// Number of points in the overview waveform computed for every track.
 pub const WAVEFORM_POINTS: usize = 1024;
@@ -29,6 +30,12 @@ pub struct Track {
     detail: Vec<WavePoint>,
     /// Detected tempo and beat grid.
     grid: Option<BeatGrid>,
+    /// Detected (or tagged) musical key.
+    pub key: Option<MusicalKey>,
+    /// Auto-gain correction, in dB.
+    pub gain_db: f32,
+    /// First and last audible moments, in seconds.
+    audible: (f64, f64),
 }
 
 impl Track {
@@ -54,6 +61,9 @@ impl Track {
             waveform,
             detail: analysis.detail,
             grid: analysis.grid,
+            key: analysis.key,
+            gain_db: analysis.gain_db,
+            audible: analysis.audible,
         }
     }
 
@@ -90,6 +100,16 @@ impl Track {
     /// Detected beat grid, if the track has a clear tempo.
     pub fn beat_grid(&self) -> Option<BeatGrid> {
         self.grid
+    }
+
+    /// Replaces the beat grid (e.g. with one saved in the library).
+    pub fn set_beat_grid(&mut self, grid: Option<BeatGrid>) {
+        self.grid = grid;
+    }
+
+    /// First and last audible moments, in seconds (silence trimmed).
+    pub fn audible_secs(&self) -> (f64, f64) {
+        self.audible
     }
 
     /// Detected tempo at normal speed.

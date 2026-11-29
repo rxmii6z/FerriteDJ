@@ -19,6 +19,25 @@ All notable changes to this project are documented here. The format follows
 - Sampler: 12 pads with a synthesised built-in kit.
 - Browser: folder tree, searchable file list, drag & drop onto decks.
 - `ferrite-dj a.mp3 b.mp3` preloads the decks; Space/Enter toggle play.
+- Decks: CDJ-style cue preview, stop, brake, reverse, vinyl scratching, slip
+  mode, quantize, key lock (time-stretching), key shift and key match, loop
+  roll, beat jump, keycue pads, reloop and loop move, beat grid editing.
+- Analysis: musical key detection (Camelot / musical notation), loudness for
+  auto gain, silence detection.
+- Effects: 3 slots per deck and a master slot — echo, reverb, flanger, phaser,
+  cut, distortion, bit crusher, noise; colour effect on the filter knob.
+- Mixer: headphone cue (PFL) with cue/master mix, 4-channel and mono-split
+  output modes, crossfader curves, hamster mode, master limiter.
+- Sampler: your own samples on pads, on/off, hold, stutter and unmute modes,
+  looping pads.
+- `ferrite-library` crate: tag reading, track database, filter search, play
+  history, lists with M3U import/export, sidelist.
+- Browser: tag columns, sorting, key-match column, favourite folders, batch
+  analysis in the background.
+- Automix with smart, fade and back-to-back transitions.
+- Recording the master to 24-bit WAV.
+- Settings window (audio device, output mode, buffer size, defaults) and
+  persistent settings; full keyboard map.
 
 ## [0.1.0] — 2026-11-28
 

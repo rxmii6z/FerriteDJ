@@ -39,10 +39,21 @@ impl BeatGrid {
     }
 }
 
+/// Loudness the auto gain aims for (RMS, dBFS).
+pub const TARGET_RMS_DB: f32 = -12.0;
+
+/// Level below which audio counts as silence (≈ −40 dBFS).
+const SILENCE: f32 = 0.01;
+
 /// Output of [`analyze`].
 pub struct Analysis {
     pub detail: Vec<WavePoint>,
     pub grid: Option<BeatGrid>,
+    pub key: Option<crate::key::MusicalKey>,
+    /// Gain that brings the track to [`TARGET_RMS_DB`], clamped to ±12 dB.
+    pub gain_db: f32,
+    /// First and last audible moments, in seconds.
+    pub audible: (f64, f64),
 }
 
 /// Computes the detailed waveform and the beat grid of interleaved stereo audio.
@@ -58,17 +69,27 @@ pub fn analyze(stereo: &[f32], sample_rate: u32) -> Analysis {
 
     let mut detail = Vec::with_capacity(frames / bucket + 1);
     let mut low_energy = Vec::with_capacity(frames / bucket + 1);
+    let mut sum_squares = 0.0_f64;
+    let mut first_loud: Option<usize> = None;
+    let mut last_loud = 0;
 
-    for chunk in stereo.chunks(bucket * 2) {
+    for (index, chunk) in stereo.chunks(bucket * 2).enumerate() {
         let mut point = WavePoint::default();
         let mut energy = 0.0_f32;
+        let mut peak = 0.0_f32;
         for frame in chunk.as_chunks::<2>().0 {
             let mono = (frame[0] + frame[1]) * 0.5;
+            sum_squares += f64::from(frame[0] * frame[0] + frame[1] * frame[1]);
+            peak = peak.max(frame[0].abs()).max(frame[1].abs());
             lp += alpha * (mono - lp);
             let high = mono - lp;
             point.low = point.low.max(lp.abs());
             point.high = point.high.max(high.abs());
             energy += lp * lp;
+        }
+        if peak > SILENCE {
+            first_loud.get_or_insert(index);
+            last_loud = index + 1;
         }
         point.low = point.low.min(1.0);
         point.high = point.high.min(1.0);
@@ -81,9 +102,24 @@ pub fn analyze(stereo: &[f32], sample_rate: u32) -> Analysis {
         .chain(low_energy.windows(2).map(|w| (w[1] - w[0]).max(0.0)))
         .collect();
 
+    let rms = (sum_squares / (frames.max(1) * 2) as f64).sqrt() as f32;
+    let gain_db = if rms > 1e-5 {
+        (TARGET_RMS_DB - 20.0 * rms.log10()).clamp(-12.0, 12.0)
+    } else {
+        0.0
+    };
+    let to_secs = |i: usize| (i * bucket).min(frames) as f64 / rate;
+    let audible = match first_loud {
+        Some(first) => (to_secs(first), to_secs(last_loud)),
+        None => (0.0, frames as f64 / rate),
+    };
+
     Analysis {
         detail,
         grid: detect_beat_grid(&onset, env_rate),
+        key: crate::key::detect_key(stereo, sample_rate),
+        gain_db,
+        audible,
     }
 }
 

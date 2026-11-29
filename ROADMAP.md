@@ -1,7 +1,9 @@
 # Roadmap
 
-The long-term goal is feature parity with mainstream DJ software. Versions
-below are a rough plan, not promises; order may change with contributions.
+The long-term goal is feature parity with mainstream DJ software (see
+[docs/FEATURE_PARITY.md](docs/FEATURE_PARITY.md) for the detailed checklist).
+Versions below are a rough plan, not promises; order may change with
+contributions.
 
 ## 0.1 — Foundations ✅
 
@@ -13,56 +15,64 @@ below are a rough plan, not promises; order may change with contributions.
 - [x] Overview waveform, drag & drop loading
 - [x] CI on Linux, Windows and macOS
 
-## 0.2 — Pro layout & beatmatching (in progress)
+## 0.2 — Pro layout & beatmatching ✅
 
 - [x] DJ-software layout: rhythm view, mirrored decks, central mixer, browser, sampler
 - [x] BPM detection and beat grid
 - [x] SYNC (tempo + beat phase), tempo display, pitch ranges ±8/16/25/50 %
 - [x] Nudge / pitch bend (jog wheel and buttons)
 - [x] Scrolling zoomed waveforms with beat and bar markers
-- [ ] Key lock (time-stretching without pitch change)
-- [ ] Manual beat grid adjustment
+- [x] Key lock (time-stretching without pitch change), key shift
+- [x] Beat grid adjustment (×2, /2, shift, set downbeat)
+- [ ] Tap tempo / full BPM editor
 
-## 0.3 — Mixer
+## 0.3 — Mixer ✅
 
 - [x] 3-band EQ (near-kill), gain/trim per channel
-- [x] Filter knob (LP/HP)
+- [x] Filter knob (LP/HP), colour effects on the filter knob
 - [x] VU meters per channel
-- [ ] Headphone cue (PFL) on a second output, cue/master mix
-- [ ] Soft limiter on master
-- [ ] Audio device selection and buffer size settings
+- [x] Headphone cue (PFL) on outputs 3/4 or mono split, cue/master mix
+- [x] Limiter on master
+- [x] Audio device selection and buffer size settings
+- [x] Crossfader curves and hamster mode, auto gain
 
-## 0.4 — Performance
+## 0.4 — Performance ✅
 
-- [x] Hot cues (8 per deck)
-- [x] Loops: auto loop, loop in/out, halve/double, loop pads
-- [x] Jog wheel (scrub / nudge)
-- [x] Basic keyboard shortcuts (play/pause)
-- [ ] Save cues and loops per track
-- [ ] Loop roll, slicer, vinyl-mode scratching
-- [ ] Full keyboard mapping
+- [x] Hot cues (8 per deck), saved per track
+- [x] Loops: auto loop, loop in/out, halve/double, reloop, move, loop pads
+- [x] Loop roll, beat jump, keycue pads, quantize
+- [x] Jog wheel: vinyl scratching, CD nudge
+- [x] Slip mode, reverse, brake, CDJ cue preview
+- [x] Full default keyboard mapping
+- [ ] Saved loops, slicer, cue-loop pads
 
-## 0.5 — Library
+## 0.5 — Library ✅
 
-- [x] Folder browser with search
-- [ ] Tag reading (ID3, Vorbis comments, MP4) and cover art
-- [ ] Track database (BPM, key, cues, play count), sortable columns
-- [ ] Playlists, crates, history
-- [ ] Background analysis queue
+- [x] Folder browser with search and filter syntax
+- [x] Tag reading (ID3, Vorbis comments, MP4…)
+- [x] Track database (BPM, key, gain, cues, play count), sortable columns
+- [x] Musical key detection and harmonic match column
+- [x] Background analysis queue
+- [x] Lists with M3U import/export, sidelist, history
+- [ ] Cover art, tag editor
 - [ ] Streaming decode for very long files
 
-## 0.6 — Effects & sampler
+## 0.6 — Effects, sampler, automix ✅
 
-- [x] Sampler pads with a built-in kit
-- [ ] Loading your own samples, sampler banks
-- [ ] Effect chain per deck: echo, flanger, reverb, beat-synced effects
-- [ ] 4-deck mode
+- [x] Sampler pads with a built-in kit, your own samples, trigger modes, loops
+- [x] 3 effect slots per deck plus master: echo, reverb, flanger, phaser,
+      cut, distortion, bit crusher, noise
+- [x] Automix with smart / fade / back-to-back transitions
+- [x] Recording the master to WAV
+- [ ] Sampler banks, recording samples from a deck
+- [ ] VST plugins
 
 ## 0.7 — Hardware & output
 
 - [ ] MIDI controller support with mappable presets
-- [ ] Recording the mix to file
-- [ ] Live streaming output
+- [ ] 4-deck mode
+- [ ] MP3 / FLAC recording, live streaming (Icecast)
+- [ ] Microphone input
 
 ## Later
 

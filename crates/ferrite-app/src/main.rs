@@ -4,14 +4,20 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod automix;
 mod browser;
 mod deck_view;
+mod keyboard;
 mod mixer_view;
 mod rhythm;
 mod sampler_view;
+mod settings;
+mod settings_view;
+mod side_view;
 mod theme;
 mod waveform;
 mod widgets;
+mod worker;
 
 fn main() -> eframe::Result {
     env_logger::Builder::from_env(

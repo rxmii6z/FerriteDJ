@@ -33,24 +33,75 @@ pub fn kit_category(slot: usize) -> usize {
 
 const MAX_VOICES: usize = 16;
 
+/// Maximum number of sampler pads.
+pub const MAX_PADS: usize = 32;
+
+/// How a pad reacts to presses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
+pub enum PadMode {
+    /// Every press restarts the sample.
+    #[default]
+    Stutter,
+    /// A press starts the sample, the next one stops it.
+    OnOff,
+    /// Plays while the pad is held.
+    Hold,
+    /// The sample keeps running silently; holding the pad makes it audible.
+    Unmute,
+}
+
+impl PadMode {
+    pub const ALL: [PadMode; 4] = [
+        PadMode::Stutter,
+        PadMode::OnOff,
+        PadMode::Hold,
+        PadMode::Unmute,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            PadMode::Stutter => "Stutter",
+            PadMode::OnOff => "On/Off",
+            PadMode::Hold => "Hold",
+            PadMode::Unmute => "Unmute",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+struct Pad {
+    sample: Option<Arc<Track>>,
+    mode: PadMode,
+    looped: bool,
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 struct Voice {
     slot: usize,
     position: f64,
     active: bool,
+    muted: bool,
 }
 
 #[derive(Debug)]
 pub struct Sampler {
-    slots: Vec<Arc<Track>>,
+    pads: Vec<Pad>,
     voices: [Voice; MAX_VOICES],
     volume: f32,
 }
 
 impl Sampler {
-    pub fn new(slots: Vec<Arc<Track>>) -> Self {
+    /// Creates a sampler with one pad per sample. Allocates room for
+    /// [`MAX_PADS`] pads so pads can be added from the audio thread later.
+    pub fn new(samples: Vec<Arc<Track>>) -> Self {
+        let mut pads = Vec::with_capacity(MAX_PADS.max(samples.len()));
+        pads.extend(samples.into_iter().map(|sample| Pad {
+            sample: Some(sample),
+            mode: PadMode::default(),
+            looped: false,
+        }));
         Self {
-            slots,
+            pads,
             voices: [Voice::default(); MAX_VOICES],
             volume: 0.8,
         }
@@ -62,30 +113,111 @@ impl Sampler {
     }
 
     pub fn slot_count(&self) -> usize {
-        self.slots.len()
+        self.pads.len()
     }
 
     pub fn set_volume(&mut self, volume: f32) {
         self.volume = volume.clamp(0.0, 1.0);
     }
 
-    /// Starts (or restarts) the sample in `slot`.
-    pub fn trigger(&mut self, slot: usize) {
-        if slot >= self.slots.len() {
-            return;
+    /// Puts `sample` on pad `slot` (adding the pad if it is the next free
+    /// one). Returns the previous sample so it can be freed elsewhere, or the
+    /// new one if the slot is out of range.
+    pub fn set_slot(&mut self, slot: usize, sample: Arc<Track>) -> Option<Arc<Track>> {
+        self.stop(slot);
+        if let Some(pad) = self.pads.get_mut(slot) {
+            pad.sample.replace(sample)
+        } else if slot == self.pads.len() && self.pads.len() < self.pads.capacity() {
+            self.pads.push(Pad {
+                sample: Some(sample),
+                mode: PadMode::default(),
+                looped: false,
+            });
+            None
+        } else {
+            Some(sample)
         }
+    }
+
+    /// Empties pad `slot`, returning its sample.
+    pub fn clear_slot(&mut self, slot: usize) -> Option<Arc<Track>> {
+        self.stop(slot);
+        self.pads.get_mut(slot)?.sample.take()
+    }
+
+    pub fn set_mode(&mut self, slot: usize, mode: PadMode) {
+        if let Some(pad) = self.pads.get_mut(slot) {
+            pad.mode = mode;
+        }
+    }
+
+    pub fn set_looped(&mut self, slot: usize, looped: bool) {
+        if let Some(pad) = self.pads.get_mut(slot) {
+            pad.looped = looped;
+        }
+    }
+
+    fn voice_index(&self, slot: usize) -> Option<usize> {
+        self.voices.iter().position(|v| v.active && v.slot == slot)
+    }
+
+    fn start(&mut self, slot: usize) {
         let index = self
-            .voices
-            .iter()
-            .position(|v| v.active && v.slot == slot)
+            .voice_index(slot)
             .or_else(|| self.voices.iter().position(|v| !v.active));
         if let Some(index) = index {
             self.voices[index] = Voice {
                 slot,
                 position: 0.0,
                 active: true,
+                muted: false,
             };
         }
+    }
+
+    /// Pad pressed.
+    pub fn press(&mut self, slot: usize) {
+        let Some(pad) = self.pads.get(slot) else {
+            return;
+        };
+        if pad.sample.is_none() {
+            return;
+        }
+        match pad.mode {
+            PadMode::Stutter | PadMode::Hold => self.start(slot),
+            PadMode::OnOff => {
+                if self.voice_index(slot).is_some() {
+                    self.stop(slot);
+                } else {
+                    self.start(slot);
+                }
+            }
+            PadMode::Unmute => match self.voice_index(slot) {
+                Some(index) => self.voices[index].muted = false,
+                None => self.start(slot),
+            },
+        }
+    }
+
+    /// Pad released.
+    pub fn release(&mut self, slot: usize) {
+        let Some(pad) = self.pads.get(slot) else {
+            return;
+        };
+        match pad.mode {
+            PadMode::Hold => self.stop(slot),
+            PadMode::Unmute => {
+                if let Some(index) = self.voice_index(slot) {
+                    self.voices[index].muted = true;
+                }
+            }
+            PadMode::Stutter | PadMode::OnOff => {}
+        }
+    }
+
+    /// Shorthand for a press in the pad's mode.
+    pub fn trigger(&mut self, slot: usize) {
+        self.press(slot);
     }
 
     pub fn stop(&mut self, slot: usize) {
@@ -94,28 +226,46 @@ impl Sampler {
         }
     }
 
-    /// Bit mask of the slots currently playing.
+    pub fn stop_all(&mut self) {
+        for voice in &mut self.voices {
+            voice.active = false;
+        }
+    }
+
+    /// Bit mask of the slots currently audible.
     pub fn playing_mask(&self) -> u32 {
         self.voices
             .iter()
-            .filter(|v| v.active && v.slot < 32)
+            .filter(|v| v.active && !v.muted && v.slot < 32)
             .fold(0, |mask, v| mask | (1 << v.slot))
     }
 
     /// Adds the active voices to `out` (interleaved stereo).
     pub fn render_add(&mut self, out: &mut [f32], output_rate: u32) {
         for voice in self.voices.iter_mut().filter(|v| v.active) {
-            let track = &self.slots[voice.slot];
+            let Some(pad) = self.pads.get(voice.slot) else {
+                voice.active = false;
+                continue;
+            };
+            let Some(track) = &pad.sample else {
+                voice.active = false;
+                continue;
+            };
             let step = f64::from(track.sample_rate()) / f64::from(output_rate);
             let end = track.frames() as f64;
+            let gain = if voice.muted { 0.0 } else { self.volume };
             for frame in out.as_chunks_mut::<2>().0 {
                 if voice.position >= end {
-                    voice.active = false;
-                    break;
+                    if pad.looped && end > 0.0 {
+                        voice.position %= end;
+                    } else {
+                        voice.active = false;
+                        break;
+                    }
                 }
                 let (l, r) = track.frame(voice.position as usize);
-                frame[0] += l * self.volume;
-                frame[1] += r * self.volume;
+                frame[0] += l * gain;
+                frame[1] += r * gain;
                 voice.position += step;
             }
         }
@@ -246,11 +396,16 @@ mod tests {
         }
     }
 
-    #[test]
-    fn trigger_plays_once_then_stops() {
-        let track = Arc::new(Track::from_stereo(vec![0.5; 20], 100, "t"));
+    fn sampler(frames: usize) -> Sampler {
+        let track = Arc::new(Track::from_stereo(vec![0.5; frames * 2], 100, "t"));
         let mut sampler = Sampler::new(vec![track]);
         sampler.set_volume(1.0);
+        sampler
+    }
+
+    #[test]
+    fn trigger_plays_once_then_stops() {
+        let mut sampler = sampler(10);
         sampler.trigger(0);
         assert_eq!(sampler.playing_mask(), 1);
 
@@ -263,13 +418,57 @@ mod tests {
 
     #[test]
     fn retrigger_reuses_voice_and_invalid_slot_is_ignored() {
-        let track = Arc::new(Track::from_stereo(vec![0.5; 2000], 100, "t"));
-        let mut sampler = Sampler::new(vec![track]);
+        let mut sampler = sampler(1000);
         sampler.trigger(0);
         sampler.trigger(0);
         sampler.trigger(7);
         assert_eq!(sampler.voices.iter().filter(|v| v.active).count(), 1);
         sampler.stop(0);
         assert_eq!(sampler.playing_mask(), 0);
+    }
+
+    #[test]
+    fn pad_modes() {
+        let mut s = sampler(1000);
+        s.set_mode(0, PadMode::OnOff);
+        s.press(0);
+        s.release(0);
+        assert_eq!(s.playing_mask(), 1);
+        s.press(0);
+        assert_eq!(s.playing_mask(), 0);
+
+        s.set_mode(0, PadMode::Hold);
+        s.press(0);
+        assert_eq!(s.playing_mask(), 1);
+        s.release(0);
+        assert_eq!(s.playing_mask(), 0);
+
+        s.set_mode(0, PadMode::Unmute);
+        s.press(0);
+        s.render_add(&mut [0.0; 20], 100);
+        s.release(0);
+        assert_eq!(s.playing_mask(), 0);
+        let mut out = vec![0.0; 20];
+        s.render_add(&mut out, 100);
+        assert!(out.iter().all(|&x| x == 0.0));
+        s.press(0); // unmutes the running voice where it is
+        assert_eq!(s.voices[0].position, 20.0);
+        assert_eq!(s.playing_mask(), 1);
+    }
+
+    #[test]
+    fn looped_pads_wrap_and_slots_can_be_replaced() {
+        let mut s = sampler(10);
+        s.set_looped(0, true);
+        s.trigger(0);
+        s.render_add(&mut [0.0; 100], 100);
+        assert_eq!(s.playing_mask(), 1);
+
+        let other = Arc::new(Track::from_stereo(vec![0.25; 20], 100, "o"));
+        assert!(s.set_slot(0, other.clone()).is_some());
+        assert_eq!(s.playing_mask(), 0);
+        assert!(s.set_slot(1, other.clone()).is_none());
+        assert_eq!(s.slot_count(), 2);
+        assert!(s.set_slot(5, other).is_some(), "gap slots are refused");
     }
 }

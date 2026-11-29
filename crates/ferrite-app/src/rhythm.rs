@@ -101,7 +101,7 @@ impl FerriteApp {
         }
 
         // Beat grid: small ticks, bigger on every bar (4 beats).
-        if let Some(grid) = track.beat_grid() {
+        if let Some(grid) = self.decks[deck].grid {
             let beat = grid.beat_secs();
             let first_visible = t_at(rect.left());
             let mut n = ((first_visible - grid.first_beat_secs) / beat).floor() as i64;

@@ -32,7 +32,22 @@ pub fn knob(
     color: Color32,
     bipolar: bool,
 ) -> bool {
-    let size = vec2(48.0, 52.0);
+    knob_scaled(ui, value, range, default, label, color, bipolar, 1.0)
+}
+
+/// [`knob`] drawn at `scale` times the normal size.
+#[allow(clippy::too_many_arguments)]
+pub fn knob_scaled(
+    ui: &mut egui::Ui,
+    value: &mut f32,
+    range: std::ops::RangeInclusive<f32>,
+    default: f32,
+    label: &str,
+    color: Color32,
+    bipolar: bool,
+    scale: f32,
+) -> bool {
+    let size = vec2(48.0, 52.0) * scale;
     let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let (min, max) = (*range.start(), *range.end());
     let old = *value;
@@ -46,8 +61,8 @@ pub fn knob(
         *value = default;
     }
 
-    let center = pos2(rect.center().x, rect.top() + 19.0);
-    let radius = 15.0;
+    let center = pos2(rect.center().x, rect.top() + 19.0 * scale);
+    let radius = 15.0 * scale;
     let painter = ui.painter();
     // 270° sweep, from bottom-left to bottom-right through the top.
     let start = PI * 0.75;
@@ -80,16 +95,16 @@ pub fn knob(
     painter.circle_filled(center, radius - 3.0, knob_color);
     painter.line_segment(
         [
-            center + (radius - 11.0) * Vec2::angled(angle),
-            center + (radius - 3.0) * Vec2::angled(angle),
+            center + (radius - 11.0 * scale) * Vec2::angled(angle),
+            center + (radius - 3.0 * scale) * Vec2::angled(angle),
         ],
         Stroke::new(2.0, theme::TEXT),
     );
     painter.text(
-        pos2(rect.center().x, rect.bottom() - 6.0),
+        pos2(rect.center().x, rect.bottom() - 6.0 * scale),
         Align2::CENTER_CENTER,
         label,
-        FontId::proportional(10.0),
+        FontId::proportional((10.0 * scale).max(8.0)),
         theme::TEXT_DIM,
     );
 
@@ -268,7 +283,8 @@ pub struct JogInput {
     /// Rotation applied by dragging, in radians (clockwise positive).
     pub delta: f32,
     pub dragging: bool,
-    pub released: bool,
+    /// The pointer is held on the platter (even without moving).
+    pub touched: bool,
 }
 
 /// Seconds of audio per platter revolution (a 33⅓ rpm record).
@@ -368,7 +384,7 @@ pub fn jog_wheel(
     JogInput {
         delta,
         dragging: response.dragged(),
-        released: response.drag_stopped(),
+        touched: response.is_pointer_button_down_on(),
     }
 }
 
