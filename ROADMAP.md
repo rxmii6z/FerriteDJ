@@ -13,41 +13,49 @@ below are a rough plan, not promises; order may change with contributions.
 - [x] Overview waveform, drag & drop loading
 - [x] CI on Linux, Windows and macOS
 
-## 0.2 — Beatmatching
+## 0.2 — Pro layout & beatmatching (in progress)
 
-- [ ] BPM detection and beat grid
-- [ ] SYNC button, tempo display, pitch range options (±6/8/16/50 %)
+- [x] DJ-software layout: rhythm view, mirrored decks, central mixer, browser, sampler
+- [x] BPM detection and beat grid
+- [x] SYNC (tempo + beat phase), tempo display, pitch ranges ±8/16/25/50 %
+- [x] Nudge / pitch bend (jog wheel and buttons)
+- [x] Scrolling zoomed waveforms with beat and bar markers
 - [ ] Key lock (time-stretching without pitch change)
-- [ ] Nudge / pitch bend
-- [ ] Scrolling zoomed waveform with beat markers
+- [ ] Manual beat grid adjustment
 
 ## 0.3 — Mixer
 
-- [ ] 3-band EQ with kill switches, gain/trim per channel
-- [ ] Filter knob (LP/HP)
+- [x] 3-band EQ (near-kill), gain/trim per channel
+- [x] Filter knob (LP/HP)
+- [x] VU meters per channel
 - [ ] Headphone cue (PFL) on a second output, cue/master mix
-- [ ] Soft limiter on master, VU meters per channel
+- [ ] Soft limiter on master
 - [ ] Audio device selection and buffer size settings
 
 ## 0.4 — Performance
 
-- [ ] Hot cues (8 per deck), saved per track
-- [ ] Loops: auto loop, loop in/out, loop roll, halve/double
-- [ ] Jog wheel (scratch / bend)
-- [ ] Keyboard shortcuts
+- [x] Hot cues (8 per deck)
+- [x] Loops: auto loop, loop in/out, halve/double, loop pads
+- [x] Jog wheel (scrub / nudge)
+- [x] Basic keyboard shortcuts (play/pause)
+- [ ] Save cues and loops per track
+- [ ] Loop roll, slicer, vinyl-mode scratching
+- [ ] Full keyboard mapping
 
 ## 0.5 — Library
 
-- [ ] Folder browser, tag reading (ID3, Vorbis comments, MP4)
-- [ ] Track database (BPM, key, cues, play count), search and sort
+- [x] Folder browser with search
+- [ ] Tag reading (ID3, Vorbis comments, MP4) and cover art
+- [ ] Track database (BPM, key, cues, play count), sortable columns
 - [ ] Playlists, crates, history
 - [ ] Background analysis queue
 - [ ] Streaming decode for very long files
 
 ## 0.6 — Effects & sampler
 
+- [x] Sampler pads with a built-in kit
+- [ ] Loading your own samples, sampler banks
 - [ ] Effect chain per deck: echo, flanger, reverb, beat-synced effects
-- [ ] Sampler pads
 - [ ] 4-deck mode
 
 ## 0.7 — Hardware & output

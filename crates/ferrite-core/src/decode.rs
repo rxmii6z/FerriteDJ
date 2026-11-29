@@ -106,13 +106,34 @@ pub fn load_track(path: &Path) -> Result<Track, LoadError> {
         return Err(LoadError::Empty);
     }
 
-    let title = path
+    let (artist, title) = artist_and_title(path);
+    let mut track = Track::from_stereo(stereo, sample_rate, title);
+    track.artist = artist;
+    track.path = Some(path.to_path_buf());
+    Ok(track)
+}
+
+/// Guesses artist and title from a file name such as `Artist - Title.mp3`.
+pub fn artist_and_title(path: &Path) -> (Option<String>, String) {
+    let stem = path
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| "Unknown".to_owned());
-    let mut track = Track::from_stereo(stereo, sample_rate, title);
-    track.path = Some(path.to_path_buf());
-    Ok(track)
+    match stem.split_once(" - ") {
+        Some((artist, title)) if !artist.trim().is_empty() && !title.trim().is_empty() => {
+            (Some(artist.trim().to_owned()), title.trim().to_owned())
+        }
+        _ => (None, stem),
+    }
+}
+
+/// Returns `true` if the file extension is one the decoder handles.
+pub fn is_supported(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+        SUPPORTED_EXTENSIONS
+            .iter()
+            .any(|s| s.eq_ignore_ascii_case(e))
+    })
 }
 
 /// Appends interleaved samples with `channels` channels to `out` as stereo.
@@ -166,6 +187,20 @@ mod tests {
         assert_eq!(s[200], s[201]);
 
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn splits_artist_and_title() {
+        assert_eq!(
+            artist_and_title(Path::new("x/Daft Punk - One More Time.mp3")),
+            (Some("Daft Punk".into()), "One More Time".into())
+        );
+        assert_eq!(
+            artist_and_title(Path::new("intro.wav")),
+            (None, "intro".into())
+        );
+        assert!(is_supported(Path::new("a.FLAC")));
+        assert!(!is_supported(Path::new("a.txt")));
     }
 
     #[test]

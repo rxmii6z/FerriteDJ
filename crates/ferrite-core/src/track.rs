@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+use crate::analysis::{self, BeatGrid, WavePoint};
+
 /// Number of points in the overview waveform computed for every track.
 pub const WAVEFORM_POINTS: usize = 1024;
 
@@ -17,10 +19,16 @@ pub struct Track {
     sample_rate: u32,
     /// Human readable title (currently derived from the file name).
     pub title: String,
+    /// Artist, when known.
+    pub artist: Option<String>,
     /// Where the track was loaded from, if it comes from a file.
     pub path: Option<PathBuf>,
     /// Peak amplitude per bucket, `WAVEFORM_POINTS` values in `[0.0, 1.0]`.
     waveform: Vec<f32>,
+    /// Zoomed waveform, `analysis::DETAIL_RATE` points per second.
+    detail: Vec<WavePoint>,
+    /// Detected tempo and beat grid.
+    grid: Option<BeatGrid>,
 }
 
 impl Track {
@@ -36,12 +44,16 @@ impl Track {
         );
         assert!(sample_rate > 0, "sample rate must be positive");
         let waveform = compute_waveform(&samples, WAVEFORM_POINTS);
+        let analysis = analysis::analyze(&samples, sample_rate);
         Self {
             samples,
             sample_rate,
             title: title.into(),
+            artist: None,
             path: None,
             waveform,
+            detail: analysis.detail,
+            grid: analysis.grid,
         }
     }
 
@@ -68,6 +80,21 @@ impl Track {
     /// Overview waveform: one peak value per bucket, in `[0.0, 1.0]`.
     pub fn waveform(&self) -> &[f32] {
         &self.waveform
+    }
+
+    /// Zoomed waveform, [`analysis::DETAIL_RATE`] points per second.
+    pub fn detail(&self) -> &[WavePoint] {
+        &self.detail
+    }
+
+    /// Detected beat grid, if the track has a clear tempo.
+    pub fn beat_grid(&self) -> Option<BeatGrid> {
+        self.grid
+    }
+
+    /// Detected tempo at normal speed.
+    pub fn bpm(&self) -> Option<f64> {
+        self.grid.map(|g| g.bpm)
     }
 
     /// Returns the stereo frame at `index`, or silence past the end.

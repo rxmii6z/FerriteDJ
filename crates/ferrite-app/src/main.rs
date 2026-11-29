@@ -4,7 +4,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod browser;
+mod deck_view;
+mod mixer_view;
+mod rhythm;
+mod sampler_view;
+mod theme;
 mod waveform;
+mod widgets;
 
 fn main() -> eframe::Result {
     env_logger::Builder::from_env(
@@ -15,8 +22,8 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title(format!("FerriteDJ {}", env!("CARGO_PKG_VERSION")))
-            .with_inner_size([1100.0, 560.0])
-            .with_min_inner_size([760.0, 420.0])
+            .with_inner_size([1600.0, 940.0])
+            .with_min_inner_size([1100.0, 700.0])
             .with_drag_and_drop(true),
         ..Default::default()
     };
