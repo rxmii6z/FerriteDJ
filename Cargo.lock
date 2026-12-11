@@ -1289,6 +1289,7 @@ dependencies = [
  "env_logger",
  "ferrite-core",
  "ferrite-library",
+ "image",
  "log",
  "rfd",
  "serde",
@@ -1802,6 +1803,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]

@@ -29,7 +29,7 @@ fn main() -> eframe::Result {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title(format!("FerriteDJ {}", env!("CARGO_PKG_VERSION")))
             .with_inner_size([1600.0, 940.0])
-            .with_min_inner_size([1100.0, 700.0])
+            .with_min_inner_size([1280.0, 820.0])
             .with_drag_and_drop(true),
         ..Default::default()
     };

@@ -7,13 +7,19 @@ use ferrite_core::analysis::DETAIL_RATE;
 use crate::app::FerriteApp;
 use crate::theme;
 
-/// Seconds of real time visible across the view.
-const VISIBLE_SECS: f64 = 7.0;
-
 impl FerriteApp {
     pub(crate) fn rhythm_view(&mut self, ui: &mut egui::Ui) {
         let full = ui.available_rect_before_wrap();
-        ui.allocate_rect(full, Sense::hover());
+        let response = ui.allocate_rect(full, Sense::hover());
+        // Mouse wheel zooms in and out.
+        if response.hovered() {
+            let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+            if scroll != 0.0 {
+                self.rhythm_secs =
+                    (self.rhythm_secs * f64::from(1.0 - scroll * 0.002)).clamp(2.0, 30.0);
+            }
+        }
+        response.on_hover_text("Mouse wheel: zoom");
         let lane_h = (full.height() - 2.0) / 2.0;
         for deck in 0..2 {
             let top = full.top() + deck as f32 * (lane_h + 2.0);
@@ -34,7 +40,7 @@ impl FerriteApp {
         let color = theme::DECK_COLORS[deck];
         let Some(track) = &self.decks[deck].track else {
             painter.text(
-                rect.center(),
+                pos2(rect.left() + rect.width() * 0.25, rect.center().y),
                 Align2::CENTER_CENTER,
                 format!("Deck {} — empty", theme::DECK_NAMES[deck]),
                 FontId::proportional(13.0),
@@ -46,7 +52,7 @@ impl FerriteApp {
         let speed = 1.0 + f64::from(self.pitch(deck));
         // Track seconds per pixel: faster decks scroll faster, so beats of
         // matched decks line up on screen.
-        let secs_per_px = VISIBLE_SECS * speed / f64::from(rect.width());
+        let secs_per_px = self.rhythm_secs * speed / f64::from(rect.width());
         let center_x = rect.center().x;
         let t_at = |x: f32| snap.position + f64::from(x - center_x) * secs_per_px;
         let x_at = |t: f64| center_x + ((t - snap.position) / secs_per_px) as f32;

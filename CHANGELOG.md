@@ -38,6 +38,12 @@ All notable changes to this project are documented here. The format follows
 - Recording the master to 24-bit WAV.
 - Settings window (audio device, output mode, buffer size, defaults) and
   persistent settings; full keyboard map.
+- Reworked, centred layout: deck panels with cover art, BPM, key, time, beat
+  counter and overview waveform; beat phase meter and tempo / key comparison
+  between the decks; decks with effects on top, pitch fader, centred jog
+  wheel, key / grid / loop controls, transport and pads; club-style mixer
+  with faders, master meter and crossfader; REC in the top bar.
+- Tap tempo, rhythm view zoom (mouse wheel).
 
 ## [0.1.0] — 2026-11-28
 

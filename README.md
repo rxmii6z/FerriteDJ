@@ -12,9 +12,11 @@ and controller support — with a real-time audio engine written in safe Rust.
 
 ## Features
 
-**Layout** — scrolling "rhythm" waveforms on top, two mirrored decks around a
-central mixer, and the browser with a side view (sampler, automix, sidelist,
-history, lists) at the bottom.
+**Layout** — deck panels on top (cover art, title, BPM, key, time, beat
+counter, overview waveform) with a beat phase meter between them; zoomable
+scrolling "rhythm" waveforms; two mirrored decks (effects, pitch, jog wheel,
+key / loop controls, transport, pads) around a central mixer; the browser
+with a side view (sampler, automix, sidelist, history, lists) at the bottom.
 
 - **Decks**: play/pause, CDJ-style **cue** (set, return, preview while held),
   stop, **brake**, **reverse**, overview waveform with click-to-seek, elapsed /
@@ -24,7 +26,8 @@ history, lists) at the bottom.
   (time-stretching), **key shift** and one-click **key match**
 - **Analysis**: BPM and beat grid, **musical key** (Camelot or musical
   notation, coloured by harmonic compatibility), loudness for **auto gain**,
-  silence detection; beat grid editing (×2, /2, shift, set downbeat)
+  silence detection; beat grid editing (×2, /2, shift, set downbeat, tap
+  tempo); beat counter and beat phase meter
 - **SYNC** (tempo + beat phase), **quantize**, **slip mode**
 - **Performance pads**: hot cues (saved per track), auto loops, **loop roll**,
   **beat jump**, sampler, **keycue**; manual loops with reloop and move
@@ -82,8 +85,10 @@ sudo apt install libasound2-dev libgtk-3-dev libxkbcommon-dev libwayland-dev
 | Headphones | Pick an output mode in **SETTINGS**, then press **CUE** on a channel |
 | Search | Words must all match; filters: `bpm>120`, `key=8A`, `key~8A` (compatible), `genre=…`, `year>=2010`, `length<300` |
 | Automix | Add tracks (right-click → *Add to automix*, or drop them on the queue), then **START AUTOMIX** |
-| Record | **REC** in the mixer; files go to `Music/FerriteDJ Recordings` |
-| Knobs | Drag up/down (hold <kbd>Shift</kbd> for fine control), double-click to reset |
+| Record | **REC** in the top bar; files go to `Music/FerriteDJ Recordings` |
+| Knobs and faders | Drag (hold <kbd>Shift</kbd> for fine control), double-click to reset |
+| Rhythm view | Mouse wheel to zoom in / out |
+| Tap tempo | Click **TAP** in time with the music, 4 times or more |
 
 ### Keyboard
 
@@ -130,7 +135,7 @@ crates/
 │   └── playlist.rs     lists, sidelist, M3U
 └── ferrite-app/      # desktop UI (egui / eframe), binary `ferrite-dj`
     ├── app.rs            state, loading, history, recording, layout
-    ├── deck_view.rs      decks, pads, effects
+    ├── deck_view.rs      deck panels, decks, pads, effects
     ├── mixer_view.rs     mixer
     ├── browser.rs        folder tree + file list
     ├── side_view.rs      automix, sidelist, history, lists

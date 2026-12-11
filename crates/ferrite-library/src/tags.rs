@@ -55,6 +55,40 @@ pub fn read_tags(path: &Path) -> TagInfo {
     info
 }
 
+/// Image file names looked for next to a track when it has no embedded art.
+const FOLDER_ART: [&str; 8] = [
+    "cover.jpg",
+    "cover.png",
+    "folder.jpg",
+    "folder.png",
+    "front.jpg",
+    "front.png",
+    "albumart.jpg",
+    "album.jpg",
+];
+
+/// Encoded bytes (JPEG / PNG…) of the cover art of `path`: the embedded
+/// front cover, any embedded picture, or a cover image in the same folder.
+pub fn read_cover(path: &Path) -> Option<Vec<u8>> {
+    if let Ok(file) = lofty::read_from_path(path) {
+        let pictures = file.tags().iter().flat_map(|tag| tag.pictures());
+        let mut first = None;
+        for picture in pictures {
+            if picture.pic_type() == lofty::picture::PictureType::CoverFront {
+                return Some(picture.data().to_vec());
+            }
+            first.get_or_insert(picture);
+        }
+        if let Some(picture) = first {
+            return Some(picture.data().to_vec());
+        }
+    }
+    let dir = path.parent()?;
+    FOLDER_ART
+        .iter()
+        .find_map(|name| std::fs::read(dir.join(name)).ok())
+}
+
 /// First four-digit number of a date string (`"2019-04-01"` → 2019).
 fn parse_year(text: &str) -> Option<u32> {
     let digits: String = text.chars().take_while(char::is_ascii_digit).collect();
@@ -79,6 +113,17 @@ mod tests {
         assert_eq!(parse_bpm("128"), Some(128.0));
         assert_eq!(parse_bpm("123,5"), Some(123.5));
         assert_eq!(parse_bpm("0"), None);
+    }
+
+    #[test]
+    fn folder_art_is_found() {
+        let dir = std::env::temp_dir().join(format!("ferrite-cover-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let track = dir.join("song.mp3");
+        assert_eq!(read_cover(&track), None);
+        std::fs::write(dir.join("folder.jpg"), b"jpeg").unwrap();
+        assert_eq!(read_cover(&track).as_deref(), Some(&b"jpeg"[..]));
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

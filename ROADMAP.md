@@ -24,7 +24,7 @@ contributions.
 - [x] Scrolling zoomed waveforms with beat and bar markers
 - [x] Key lock (time-stretching without pitch change), key shift
 - [x] Beat grid adjustment (×2, /2, shift, set downbeat)
-- [ ] Tap tempo / full BPM editor
+- [x] Tap tempo, beat counter, beat phase meter
 
 ## 0.3 — Mixer ✅
 
@@ -54,7 +54,8 @@ contributions.
 - [x] Musical key detection and harmonic match column
 - [x] Background analysis queue
 - [x] Lists with M3U import/export, sidelist, history
-- [ ] Cover art, tag editor
+- [x] Cover art
+- [ ] Tag editor
 - [ ] Streaming decode for very long files
 
 ## 0.6 — Effects, sampler, automix ✅

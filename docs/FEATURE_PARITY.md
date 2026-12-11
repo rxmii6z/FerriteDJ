@@ -23,12 +23,12 @@ proprietary online services, licensing or a specific vendor's ecosystem)
 | Key display (musical / Camelot), key shift in semitones, key match with the other deck | ✅ | |
 | Time display elapsed / remaining toggle | ✅ | |
 | Track info: artist, title, BPM, key, waveform, cue markers | ✅ | |
-| Cover art on the jog | 📋 | |
+| Cover art (embedded picture or folder image) | ✅ | shown in the deck panel |
 | Auto options: match BPM on load, sync on play, pitch lock | 📋 | |
 | Clone deck | 📋 | |
 | 4-deck mode | 📋 | |
-| Phrase / beat counter | 📋 | |
-| Beat grid editing (tap, shift downbeat, ×2 /2, nudge grid) | 🟡 | ×2, /2, nudge and set downbeat; tap tempo planned |
+| Beat counter (beat lights, bar.beat) and beat phase meter between the decks | ✅ | |
+| Beat grid editing (tap, shift downbeat, ×2 /2, nudge grid) | ✅ | |
 
 ## Loops
 

@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! ┌──────────────────────── top bar ────────────────────────┐
+//! ├──────── deck A info ──────┬ phase ┬──── deck B info ────┤
 //! │                 rhythm (scrolling waveforms)            │
 //! ├──────────── deck A ───────┬ mixer ┬────── deck B ───────┤
 //! ├── folders ──┬──────── file list ────────┬─ side view ───┤
@@ -29,12 +30,15 @@ use crate::settings::{KeyNotation, Settings};
 use crate::worker::{Job, JobResult, Worker};
 use crate::{theme, widgets};
 
+/// A decoded track with its tags and cover art.
+type LoadedDeck = (Track, TagInfo, Option<egui::ColorImage>);
+
 /// What a background decode produced.
 enum Loaded {
     Deck {
         deck: usize,
         path: PathBuf,
-        result: Result<(Track, TagInfo), ferrite_core::LoadError>,
+        result: Result<Box<LoadedDeck>, ferrite_core::LoadError>,
     },
     Sample {
         slot: usize,
@@ -128,6 +132,11 @@ pub struct DeckUi {
     pub quantize: bool,
     pub vinyl: bool,
     pub fx: [FxSlotUi; FX_SLOTS],
+    /// Cover art of the loaded track, uploaded to the GPU on first draw.
+    pub cover: Option<egui::TextureHandle>,
+    pub pending_cover: Option<egui::ColorImage>,
+    /// Times of the last tap-tempo taps, in seconds.
+    pub taps: Vec<f64>,
     /// Pitch bend asked for this frame (jog nudge, bend buttons, keys).
     pub bend_request: f32,
     sent_bend: f32,
@@ -164,6 +173,9 @@ impl DeckUi {
             quantize: settings.quantize,
             vinyl: settings.vinyl_mode,
             fx: Default::default(),
+            cover: None,
+            pending_cover: None,
+            taps: Vec::new(),
             bend_request: 0.0,
             sent_bend: 0.0,
             scratching: false,
@@ -233,6 +245,10 @@ pub struct FerriteApp {
     pub(crate) recorder: Option<Recorder>,
     pub(crate) record_started: Option<Instant>,
     finishing_recordings: Vec<Recorder>,
+    /// Seconds of audio shown across the rhythm view (zoom).
+    pub(crate) rhythm_secs: f64,
+    /// Reference point for tap tempo.
+    started: Instant,
     pub(crate) status_message: Option<String>,
     load_tx: Sender<Loaded>,
     load_rx: Receiver<Loaded>,
@@ -272,6 +288,8 @@ impl FerriteApp {
             recorder: None,
             record_started: None,
             finishing_recordings: Vec::new(),
+            rhythm_secs: 7.0,
+            started: Instant::now(),
             status_message: None,
             load_tx,
             load_rx,
@@ -632,6 +650,46 @@ impl FerriteApp {
     // ------------------------------------------------------------ loading
 
     /// Decodes `path` on a background thread, then loads it on `deck`.
+    /// Tap tempo: after four taps in a row the beat grid follows the taps,
+    /// with a beat on the last tap.
+    pub(crate) fn tap_tempo(&mut self, deck: usize) {
+        let now = self.started.elapsed().as_secs_f64();
+        let position = self.snapshots[deck].position;
+        let speed = 1.0 + f64::from(self.pitch(deck));
+        let taps = &mut self.decks[deck].taps;
+        if taps.last().is_some_and(|last| now - last > 2.0) {
+            taps.clear();
+        }
+        taps.push(now);
+        if taps.len() > 8 {
+            taps.remove(0);
+        }
+        if taps.len() < 4 {
+            return;
+        }
+        let interval = (taps[taps.len() - 1] - taps[0]) / (taps.len() - 1) as f64;
+        // Taps happen in real time; the grid is in track time.
+        let bpm = 60.0 / interval / speed;
+        if (40.0..=300.0).contains(&bpm) {
+            let bpm = (bpm * 100.0).round() / 100.0;
+            self.set_grid(
+                deck,
+                BeatGrid {
+                    bpm,
+                    first_beat_secs: position.rem_euclid(60.0 / bpm),
+                },
+            );
+        }
+    }
+
+    /// Index of the beat under the play head (0 = first beat of the grid)
+    /// and how far into it the play head is (`0.0..1.0`).
+    pub(crate) fn beat_position(&self, deck: usize) -> Option<(i64, f64)> {
+        let grid = self.decks[deck].grid?;
+        let beats = (self.snapshots[deck].position - grid.first_beat_secs) / grid.beat_secs();
+        Some((beats.floor() as i64, beats.rem_euclid(1.0)))
+    }
+
     pub(crate) fn load_file(&mut self, deck: usize, path: PathBuf, ctx: &egui::Context) {
         if self.snapshots[deck].playing {
             self.status_message = Some(format!(
@@ -644,7 +702,8 @@ impl FerriteApp {
         let tx = self.load_tx.clone();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let result = load_track(&path).map(|t| (t, ferrite_library::read_tags(&path)));
+            let result = load_track(&path)
+                .map(|t| Box::new((t, ferrite_library::read_tags(&path), cover_image(&path))));
             let _ = tx.send(Loaded::Deck { deck, path, result });
             ctx.request_repaint();
         });
@@ -683,8 +742,11 @@ impl FerriteApp {
         if self.snapshots[deck].playing {
             return;
         }
-        self.decks[deck].track = None;
-        self.decks[deck].grid = None;
+        let d = &mut self.decks[deck];
+        d.track = None;
+        d.grid = None;
+        d.cover = None;
+        d.pending_cover = None;
         self.send(Command::Unload { deck });
     }
 
@@ -719,15 +781,15 @@ impl FerriteApp {
         &mut self,
         deck: usize,
         path: PathBuf,
-        result: Result<(Track, TagInfo), ferrite_core::LoadError>,
+        result: Result<Box<LoadedDeck>, ferrite_core::LoadError>,
     ) {
         // Ignore stale results if another file was requested meanwhile.
         if self.decks[deck].loading.as_deref() != Some(path.as_path()) {
             return;
         }
         self.decks[deck].loading = None;
-        let (mut track, tags) = match result {
-            Ok(ok) => ok,
+        let (mut track, tags, cover) = match result {
+            Ok(ok) => *ok,
             Err(err) => {
                 self.status_message = Some(format!(
                     "Deck {}: cannot load {}: {err}",
@@ -779,6 +841,9 @@ impl FerriteApp {
         d.grid = track.beat_grid();
         d.track = Some(track.clone());
         d.key_shift = 0;
+        d.cover = None;
+        d.pending_cover = cover;
+        d.taps.clear();
         d.on_air_secs = 0.0;
         d.counted_in_history = false;
         d.saved_cues = cues;
@@ -1126,6 +1191,8 @@ impl FerriteApp {
                     self.settings_open = !self.settings_open;
                 }
                 ui.add_space(8.0);
+                self.record_button(ui);
+                ui.add_space(8.0);
                 let peak = self.status().map_or(0.0, EngineStatus::master_peak);
                 widgets::hmeter(ui, vec2(140.0, 10.0), peak);
                 widgets::caption(ui, "MASTER");
@@ -1183,14 +1250,33 @@ impl eframe::App for FerriteApp {
             .frame(panel_frame(theme::BG))
             .show(ui, |ui| self.top_bar(ui));
 
+        egui::Panel::top("deck_info")
+            .exact_size(96.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::BG)
+                    .inner_margin(egui::Margin::symmetric(4, 2)),
+            )
+            .show(ui, |ui| {
+                let rects = columns(ui.available_rect_before_wrap());
+                ui.allocate_rect(ui.available_rect_before_wrap(), egui::Sense::hover());
+                self.deck_info(ui, 0, rects[0]);
+                self.center_info(ui, rects[1]);
+                self.deck_info(ui, 1, rects[2]);
+            });
+
         egui::Panel::top("rhythm")
-            .exact_size(130.0)
-            .frame(egui::Frame::new().fill(theme::BG))
+            .exact_size(110.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::BG)
+                    .inner_margin(egui::Margin::symmetric(4, 2)),
+            )
             .show(ui, |ui| self.rhythm_view(ui));
 
         egui::Panel::bottom("library")
             .resizable(true)
-            .default_size(290.0)
+            .default_size(236.0)
             .size_range(160.0..=600.0)
             .frame(egui::Frame::new().fill(theme::BG))
             .show(ui, |ui| {
@@ -1211,46 +1297,39 @@ impl eframe::App for FerriteApp {
             });
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(theme::BG).inner_margin(4.0))
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::BG)
+                    .inner_margin(egui::Margin::symmetric(4, 4)),
+            )
             .show(ui, |ui| {
                 let full = ui.available_rect_before_wrap();
-                let mixer_w = 310.0_f32.min(full.width() * 0.3);
-                let deck_w = (full.width() - mixer_w - 8.0) / 2.0;
-                let rects = [
-                    egui::Rect::from_min_size(full.min, vec2(deck_w, full.height())),
-                    egui::Rect::from_min_size(
-                        pos2(full.left() + deck_w + 4.0, full.top()),
-                        vec2(mixer_w, full.height()),
-                    ),
-                    egui::Rect::from_min_size(
-                        pos2(full.right() - deck_w, full.top()),
-                        vec2(deck_w, full.height()),
-                    ),
-                ];
+                ui.allocate_rect(full, egui::Sense::hover());
+                let rects = columns(full);
                 let section = |fill| {
                     egui::Frame::new()
                         .fill(fill)
                         .corner_radius(6.0)
-                        .inner_margin(6.0)
+                        .inner_margin(8.0)
                 };
-                ui.scope_builder(UiBuilder::new().max_rect(rects[0]), |ui| {
-                    section(theme::PANEL).show(ui, |ui| {
-                        ui.set_min_size(ui.available_size());
-                        self.deck_view(ui, 0);
+                for (index, rect) in rects.into_iter().enumerate() {
+                    let fill = if index == 1 {
+                        theme::PANEL_LIGHT
+                    } else {
+                        theme::PANEL
+                    };
+                    ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
+                        section(fill).show(ui, |ui| {
+                            let inner = ui.available_rect_before_wrap();
+                            ui.allocate_rect(inner, egui::Sense::hover());
+                            match index {
+                                0 => self.deck_view(ui, 0, inner),
+                                1 => self.mixer_view(ui, inner),
+                                _ => self.deck_view(ui, 1, inner),
+                            }
+                        });
                     });
-                });
-                ui.scope_builder(UiBuilder::new().max_rect(rects[1]), |ui| {
-                    section(theme::PANEL_LIGHT).show(ui, |ui| {
-                        ui.set_min_size(ui.available_size());
-                        self.mixer_view(ui);
-                    });
-                });
-                ui.scope_builder(UiBuilder::new().max_rect(rects[2]), |ui| {
-                    section(theme::PANEL).show(ui, |ui| {
-                        ui.set_min_size(ui.available_size());
-                        self.deck_view(ui, 1);
-                    });
-                });
+                }
             });
 
         self.settings_window(&ctx);
@@ -1270,6 +1349,22 @@ impl eframe::App for FerriteApp {
     }
 }
 
+/// Splits the width into deck A, mixer and deck B columns. The deck info
+/// band and the decks use the same split so they line up.
+pub(crate) fn columns(full: egui::Rect) -> [egui::Rect; 3] {
+    let gap = 6.0;
+    let mixer_w = (full.width() * 0.22).clamp(300.0, 380.0);
+    let deck_w = ((full.width() - mixer_w - 2.0 * gap) / 2.0).max(0.0);
+    let col = |left: f32, width: f32| {
+        egui::Rect::from_min_size(pos2(left, full.top()), vec2(width, full.height()))
+    };
+    [
+        col(full.left(), deck_w),
+        col(full.left() + deck_w + gap, mixer_w),
+        col(full.right() - deck_w, deck_w),
+    ]
+}
+
 pub fn format_time(seconds: f64) -> String {
     let total = seconds.max(0.0);
     let minutes = (total / 60.0).floor() as u64;
@@ -1281,6 +1376,18 @@ pub fn format_time(seconds: f64) -> String {
 pub fn format_length(seconds: f64) -> String {
     let total = seconds.max(0.0).round() as u64;
     format!("{}:{:02}", total / 60, total % 60)
+}
+
+/// Cover art of `path`, decoded and shrunk for display.
+fn cover_image(path: &Path) -> Option<egui::ColorImage> {
+    let bytes = ferrite_library::read_cover(path)?;
+    let image = image::load_from_memory(&bytes).ok()?.thumbnail(256, 256);
+    let rgba = image.to_rgba8();
+    let size = [rgba.width() as usize, rgba.height() as usize];
+    Some(egui::ColorImage::from_rgba_unmultiplied(
+        size,
+        rgba.as_raw(),
+    ))
 }
 
 pub fn file_name(path: &Path) -> String {

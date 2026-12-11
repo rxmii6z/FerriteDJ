@@ -22,4 +22,4 @@ pub use db::{Database, TrackRecord};
 pub use history::{History, HistoryEntry};
 pub use playlist::{Lists, Playlist};
 pub use query::Query;
-pub use tags::{TagInfo, read_tags};
+pub use tags::{TagInfo, read_cover, read_tags};

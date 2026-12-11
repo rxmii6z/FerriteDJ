@@ -21,21 +21,9 @@ fn arc_points(center: Pos2, radius: f32, from: f32, to: f32) -> Vec<Pos2> {
         .collect()
 }
 
-/// Rotary knob. Drag vertically to change, double-click to reset.
-/// `bipolar` knobs (EQ, filter) draw their arc from the centre.
-pub fn knob(
-    ui: &mut egui::Ui,
-    value: &mut f32,
-    range: std::ops::RangeInclusive<f32>,
-    default: f32,
-    label: &str,
-    color: Color32,
-    bipolar: bool,
-) -> bool {
-    knob_scaled(ui, value, range, default, label, color, bipolar, 1.0)
-}
-
-/// [`knob`] drawn at `scale` times the normal size.
+/// Rotary knob drawn at `scale` times the normal size. Drag vertically to
+/// change (hold Shift for fine moves), double-click to reset. `bipolar`
+/// knobs (EQ, filter) draw their arc from the centre.
 #[allow(clippy::too_many_arguments)]
 pub fn knob_scaled(
     ui: &mut egui::Ui,
@@ -391,4 +379,156 @@ pub fn jog_wheel(
 /// Small caption text in the dim colour.
 pub fn caption(ui: &mut egui::Ui, text: &str) {
     ui.label(egui::RichText::new(text).size(10.0).color(theme::TEXT_DIM));
+}
+
+/// Runs `add` in a child ui confined to `rect`.
+pub fn child<R>(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    layout: egui::Layout,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(layout), add)
+        .inner
+}
+
+/// Places `widths` side by side in `rect`, separated by `gap`, from the left
+/// or (when `mirrored`) from the right.
+pub fn split<const N: usize>(rect: Rect, widths: [f32; N], gap: f32, mirrored: bool) -> [Rect; N] {
+    let mut x = if mirrored { rect.right() } else { rect.left() };
+    widths.map(|w| {
+        let left = if mirrored { x - w } else { x };
+        x = if mirrored { x - w - gap } else { x + w + gap };
+        Rect::from_min_size(pos2(left, rect.top()), vec2(w, rect.height()))
+    })
+}
+
+/// A row of flat buttons filling the available width; `items` are
+/// `(label, lit colour, relative width)`.
+pub fn button_row(
+    ui: &mut egui::Ui,
+    height: f32,
+    font_size: f32,
+    items: &[(&str, Option<Color32>, f32)],
+) -> Vec<Response> {
+    let spacing = 3.0;
+    let total: f32 = items.iter().map(|item| item.2).sum();
+    let free = ui.available_width() - spacing * (items.len().saturating_sub(1)) as f32;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = spacing;
+        items
+            .iter()
+            .map(|(label, lit, weight)| {
+                flat_button(
+                    ui,
+                    vec2(free * weight / total, height),
+                    label,
+                    *lit,
+                    font_size,
+                )
+            })
+            .collect()
+    })
+    .inner
+}
+
+/// Fader with a grip, filling `rect`. Vertical faders have their maximum at
+/// the top. Drag to move (hold Shift for fine moves). Returns the response
+/// and whether the value changed.
+pub fn fader(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    value: &mut f32,
+    range: std::ops::RangeInclusive<f32>,
+    vertical: bool,
+    color: Color32,
+) -> (Response, bool) {
+    let response = ui.allocate_rect(rect, Sense::click_and_drag());
+    let (min, max) = (*range.start(), *range.end());
+    let old = *value;
+    let cap_len = if vertical { 24.0 } else { 18.0 };
+    let travel = if vertical {
+        rect.height()
+    } else {
+        rect.width()
+    } - cap_len;
+    if response.dragged() && travel > 0.0 {
+        let fine = if ui.input(|i| i.modifiers.shift) {
+            0.25
+        } else {
+            1.0
+        };
+        let delta = response.drag_delta();
+        let along = if vertical { -delta.y } else { delta.x };
+        *value = (*value + along / travel * (max - min) * fine).clamp(min, max);
+    }
+
+    let painter = ui.painter();
+    let t = ((*value - min) / (max - min)).clamp(0.0, 1.0);
+    // Track and scale.
+    let (track, cap) = if vertical {
+        let track = Rect::from_center_size(rect.center(), vec2(5.0, rect.height() - 8.0));
+        let y = rect.bottom() - cap_len * 0.5 - t * travel;
+        (
+            track,
+            Rect::from_center_size(
+                pos2(rect.center().x, y),
+                vec2(rect.width().min(40.0), cap_len),
+            ),
+        )
+    } else {
+        let track = Rect::from_center_size(rect.center(), vec2(rect.width() - 8.0, 5.0));
+        let x = rect.left() + cap_len * 0.5 + t * travel;
+        (
+            track,
+            Rect::from_center_size(
+                pos2(x, rect.center().y),
+                vec2(cap_len, rect.height().min(34.0)),
+            ),
+        )
+    };
+    for i in 0..=10 {
+        let f = i as f32 / 10.0;
+        let stroke = Stroke::new(
+            1.0,
+            theme::BORDER.gamma_multiply(if i == 5 { 1.6 } else { 0.8 }),
+        );
+        let half = if i == 5 { 0.5 } else { 0.32 };
+        if vertical {
+            let y = rect.bottom() - cap_len * 0.5 - f * travel;
+            let w = rect.width().min(40.0) * half;
+            painter.hline((rect.center().x - w)..=(rect.center().x + w), y, stroke);
+        } else {
+            let x = rect.left() + cap_len * 0.5 + f * travel;
+            let h = rect.height().min(34.0) * half;
+            painter.vline(x, (rect.center().y - h)..=(rect.center().y + h), stroke);
+        }
+    }
+    painter.rect_filled(track, 2.0, Color32::BLACK);
+    let cap_fill = if response.dragged() || response.hovered() {
+        Color32::from_rgb(92, 98, 110)
+    } else {
+        Color32::from_rgb(72, 77, 88)
+    };
+    painter.rect_filled(cap, 3.0, cap_fill);
+    painter.rect_stroke(
+        cap,
+        3.0,
+        Stroke::new(1.0, Color32::BLACK),
+        StrokeKind::Inside,
+    );
+    if vertical {
+        painter.hline(
+            cap.x_range().shrink(3.0),
+            cap.center().y,
+            Stroke::new(2.0, color),
+        );
+    } else {
+        painter.vline(
+            cap.center().x,
+            cap.y_range().shrink(3.0),
+            Stroke::new(2.0, color),
+        );
+    }
+    (response, *value != old)
 }
