@@ -127,6 +127,17 @@ impl FerriteApp {
                             });
                         }
                     });
+                    if fx.kind.is_none() {
+                        // Empty slot: a quiet placeholder instead of dead knobs.
+                        ui.add_space(6.0);
+                        ui.label(
+                            RichText::new(format!("FX {}", slot + 1))
+                                .size(15.0)
+                                .strong()
+                                .color(theme::BORDER),
+                        );
+                        return;
+                    }
                     let names = fx.kind.map_or(["", ""], EffectKind::param_names);
                     let defaults = fx.kind.map_or([0.5, 0.5], EffectKind::defaults);
                     let scale = 0.62;

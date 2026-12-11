@@ -17,6 +17,7 @@ proprietary online services, licensing or a specific vendor's ecosystem)
 | Pitch fader, ranges ±8/16/25/50 %, reset, pitch bend buttons | ✅ | |
 | SYNC (tempo + beat phase), half/double tempo matching | ✅ | |
 | Jog wheel: CD mode (nudge) and vinyl mode (scratch) | ✅ | |
+| Grab the scrolling waveform to move / scratch the track, zoom it | ✅ | |
 | Slip mode (scratch, loops, rolls, reverse are temporary) | ✅ | |
 | Reverse, brake | ✅ | |
 | Key lock / master tempo | ✅ | granular time-stretch with waveform alignment |

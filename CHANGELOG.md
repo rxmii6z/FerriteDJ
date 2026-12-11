@@ -44,6 +44,8 @@ All notable changes to this project are documented here. The format follows
   wheel, key / grid / loop controls, transport and pads; club-style mixer
   with faders, master meter and crossfader; REC in the top bar.
 - Tap tempo, rhythm view zoom (mouse wheel).
+- Rhythm view waveforms can be grabbed: drag to move a paused track, or to
+  scratch a playing one.
 
 ## [0.1.0] — 2026-11-28
 

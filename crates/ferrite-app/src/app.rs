@@ -141,6 +141,8 @@ pub struct DeckUi {
     pub bend_request: f32,
     sent_bend: f32,
     pub scratching: bool,
+    /// The rhythm view waveform is being dragged by hand.
+    pub wave_scratch: bool,
     pub cue_held: bool,
     /// Pad currently held (loop roll, sampler, CDJ cue…).
     pub held_pad: Option<usize>,
@@ -179,6 +181,7 @@ impl DeckUi {
             bend_request: 0.0,
             sent_bend: 0.0,
             scratching: false,
+            wave_scratch: false,
             cue_held: false,
             held_pad: None,
             on_air_secs: 0.0,

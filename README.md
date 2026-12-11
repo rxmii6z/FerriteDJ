@@ -87,7 +87,7 @@ sudo apt install libasound2-dev libgtk-3-dev libxkbcommon-dev libwayland-dev
 | Automix | Add tracks (right-click → *Add to automix*, or drop them on the queue), then **START AUTOMIX** |
 | Record | **REC** in the top bar; files go to `Music/FerriteDJ Recordings` |
 | Knobs and faders | Drag (hold <kbd>Shift</kbd> for fine control), double-click to reset |
-| Rhythm view | Mouse wheel to zoom in / out |
+| Rhythm view | Drag a waveform to move the track (scratch while playing); mouse wheel to zoom |
 | Tap tempo | Click **TAP** in time with the music, 4 times or more |
 
 ### Keyboard
